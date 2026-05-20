@@ -1,0 +1,86 @@
+@startuml DecoyDNA_UseCase
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam ActorBorderColor black
+skinparam UsecaseBorderColor black
+skinparam PackageBorderColor black
+skinparam linetype ortho
+left to right direction
+title DecoyDNA - Use Case Diagram
+
+actor "Security Admin" as Admin
+actor "Analyst" as Analyst
+actor "Attacker\n(Unknown)" as Attacker
+actor "Email / SMTP" as SMTP <<system>>
+actor "GeoIP API\n(ip-api / ipwho.is)" as Geo <<system>>
+
+rectangle "DecoyDNA Platform" {
+  package "Account & Org" {
+    usecase "Register / Login" as UC_Auth
+    usecase "Manage Organization\nSettings" as UC_Settings
+    usecase "Configure Alert\nEmails (chips)" as UC_Email
+    usecase "Configure IP\nAllowlist (chips)" as UC_Allow
+  }
+
+  package "Honey File Lifecycle" {
+    usecase "Generate Decoy File\n(PDF / HTML)" as UC_Gen
+    usecase "Upload & Inject\nExisting File" as UC_Upload
+    usecase "Download Tracked\nFile" as UC_Down
+    usecase "Deactivate / Purge\nToken" as UC_Del
+    usecase "Capture Creator IP\n+ Device Class" as UC_CapCreator
+  }
+
+  package "Detection" {
+    usecase "Open Honey File\n(triggers beacon)" as UC_Open
+    usecase "Process Beacon Hit" as UC_Beacon
+    usecase "Suppress Self /\nAllowlisted Hits" as UC_Suppress
+    usecase "Enrich with GeoIP\n+ Threat Intel" as UC_Enrich
+    usecase "Score Severity" as UC_Score
+    usecase "Persist Alert" as UC_Save
+    usecase "Push Realtime\nAlert (Socket.IO)" as UC_Push
+    usecase "Send Breach\nEmail" as UC_Mail
+  }
+
+  package "Investigation" {
+    usecase "View Dashboard\n(stats, map)" as UC_Dash
+    usecase "Browse Alerts" as UC_List
+    usecase "View Trail\n(per token)" as UC_Trail
+    usecase "Export Incident\nReport (PDF)" as UC_Report
+  }
+}
+
+Admin --> UC_Auth
+Admin --> UC_Settings
+Admin --> UC_Email
+Admin --> UC_Allow
+Admin --> UC_Gen
+Admin --> UC_Upload
+Admin --> UC_Down
+Admin --> UC_Del
+
+Analyst --> UC_Auth
+Analyst --> UC_Dash
+Analyst --> UC_List
+Analyst --> UC_Trail
+Analyst --> UC_Report
+
+Attacker --> UC_Open
+
+UC_Gen ..> UC_CapCreator : <<include>>
+UC_Upload ..> UC_CapCreator : <<include>>
+
+UC_Open ..> UC_Beacon : <<include>>
+UC_Beacon ..> UC_Suppress : <<include>>
+UC_Beacon ..> UC_Enrich : <<include>>
+UC_Beacon ..> UC_Score : <<include>>
+UC_Beacon ..> UC_Save : <<include>>
+UC_Beacon ..> UC_Push : <<extend>>
+UC_Beacon ..> UC_Mail : <<extend>>
+
+UC_Mail --> SMTP
+UC_Enrich --> Geo
+
+@enduml

@@ -1,0 +1,169 @@
+@startuml DecoyDNA_Class
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam ArrowColor black
+skinparam ClassBorderColor black
+skinparam PackageBorderColor black
+skinparam linetype ortho
+title DecoyDNA - Class Diagram (Domain + Service Layer)
+
+package "Domain Models (Prisma)" {
+  class Organization {
+    +id : UUID
+    +name : String
+    +apiKey : UUID
+    +alertEmail : String?
+    +emailEnabled : Boolean
+    +alertAllowlist : String[]
+    +createdAt : DateTime
+  }
+  class User {
+    +id : UUID
+    +email : String
+    +passwordHash : String
+    +role : String
+    +createdAt : DateTime
+  }
+  class HoneyToken {
+    +id : UUID
+    +name : String
+    +fileType : String
+    +tokenId : UUID
+    +deployedAt : DateTime
+    +deployedBy : String?
+    +deployedDept : String?
+    +deployedTo : String?
+    +description : String?
+    +status : String
+    +sourceMode : String
+    +sourceFilename : String?
+    +injectedBytes : Bytes?
+    +creatorIps : String[]
+    +creatorIsMobile : Boolean?
+    +lastTriggered : DateTime?
+    +triggerCount : Int
+  }
+  class Alert {
+    +id : UUID
+    +triggeredAt : DateTime
+    +ipAddress : String
+    +country : String?
+    +city : String?
+    +isp : String?
+    +asn : String?
+    +isVPN : Boolean
+    +isProxy : Boolean
+    +isHosting : Boolean
+    +isTor : Boolean
+    +threatIntel : Json?
+    +userAgent : String?
+    +browser : String?
+    +os : String?
+    +deviceType : String?
+    +rawHeaders : Json?
+    +fingerprint : Json?
+    +webrtcRealIP : String?
+    +alertSequence : Int
+    +riskLevel : String
+    +riskScore : Int?
+    +riskReasons : String[]
+    +beaconMethod : String?
+    +emailSent : Boolean
+    +emailSentAt : DateTime?
+  }
+}
+
+Organization "1" o-- "*" User : has
+Organization "1" o-- "*" HoneyToken : owns
+HoneyToken "1" o-- "*" Alert : triggers
+
+package "Service Layer" {
+  class AuthMiddleware {
+    +authMiddleware(req,res,next)
+  }
+  class TokensRouter {
+    +createToken()
+    +uploadToken()
+    +downloadToken()
+    +deactivate()
+    +purge()
+    +collectCreatorIps()
+    +detectMobile()
+  }
+  class BeaconRouter {
+    +processBeacon()
+    +extractIP()
+    +parseClientHints()
+    +FINGERPRINT_LANDING()
+  }
+  class SettingsRouter {
+    +getSettings()
+    +updateEmailSettings()
+    +sendTestEmail()
+  }
+  class AlertsRouter {
+    +listAlerts()
+    +getTrail()
+    +deleteAlert()
+  }
+  class StatsRouter {
+    +computeStats()
+  }
+  class IpMatcher {
+    +ipMatches(ip,rule)
+    +ipMatchesAny(ip,rules)
+    +anyIpMatchesAny(ips,rules)
+  }
+  class GeoIPService {
+    +getGeoIP(ip)
+    -tryIpApi()
+    -tryIpwho()
+    -geoCache : Map
+  }
+  class SeverityScorer {
+    +scoreSeverity(signals)
+  }
+  class UAParser {
+    +parseUserAgent(ua)
+  }
+  class FileGenerator {
+    +generatePDF()
+    +generateHTML()
+  }
+  class FileInjector {
+    +injectFile(buf,type,url)
+    +detectFileType()
+  }
+  class EmailService {
+    +sendBreachAlertEmail()
+    +sendTestEmail()
+    +isEmailConfigured()
+  }
+  class AlertEmitter {
+    +emitAlert(orgId,data)
+    +initSocket(server)
+  }
+}
+
+TokensRouter ..> HoneyToken
+TokensRouter ..> FileGenerator
+TokensRouter ..> FileInjector
+TokensRouter ..> AuthMiddleware
+BeaconRouter ..> HoneyToken
+BeaconRouter ..> Alert
+BeaconRouter ..> IpMatcher
+BeaconRouter ..> GeoIPService
+BeaconRouter ..> SeverityScorer
+BeaconRouter ..> UAParser
+BeaconRouter ..> EmailService
+BeaconRouter ..> AlertEmitter
+SettingsRouter ..> Organization
+SettingsRouter ..> EmailService
+AlertsRouter ..> Alert
+AlertsRouter ..> AuthMiddleware
+StatsRouter ..> Alert
+StatsRouter ..> HoneyToken
+
+@enduml

@@ -1,0 +1,98 @@
+@startuml DecoyDNA_Activity
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam ArrowColor black
+skinparam ActivityBorderColor black
+skinparam ActivityDiamondBorderColor black
+skinparam PartitionBorderColor black
+title DecoyDNA - Activity Diagram (End-to-End Flow)
+
+|Admin (Browser)|
+start
+:Login / Register;
+:Open Settings;
+:Configure alert emails (chips);
+:Configure IP allowlist (chips);
+:Open "Deploy Honey File" modal;
+:Frontend fetches public IPv4 + IPv6\n(ipify);
+fork
+  :Generate decoy (PDF / HTML);
+fork again
+  :Upload existing file\n+ inject beacons;
+end fork
+:POST /api/tokens (creatorIps,\nuser-agent, file metadata);
+
+|Backend|
+:authMiddleware verifies JWT;
+:collectCreatorIps()\n+ detectMobile();
+:Persist HoneyToken (creatorIps,\ncreatorIsMobile);
+:Generate / inject beacon URL;
+:Return file bytes for download;
+
+|Admin (Browser)|
+:Download tracked file;
+:Plant / share file;
+
+|Attacker or Creator|
+:Open file (PDF / HTML);
+:Beacon URL fires\n(GET /beacon/:tokenId)\nor rich landing JS;
+
+|Backend|
+:processBeacon();
+:Find HoneyToken by tokenId;
+if (Token exists?) then (no)
+  :Log warn; return 200 pixel;
+  stop
+endif
+
+:Collect candidate IPs\n(peer, XFF, override, webrtc);
+
+if (All loopback?) then (yes)
+  :Silent drop\n(no row, no count);
+  stop
+endif
+
+:Detect inbound mobile (UA + client hints);
+
+if (IP matches creatorIps?) then (yes)
+  if (device class == creator's?) then (yes)
+    :Suppress\n(no row, no email);
+    stop
+  else (no — different device on same IP)
+    :Continue\n(real lateral signal);
+  endif
+endif
+
+if (IP in org allowlist?) then (yes)
+  :Suppress\n(no row, no email);
+  stop
+endif
+
+:GeoIP lookup\n(cache -> ip-api -> ipwho.is);
+:Parse UA + client hints;
+:Compute severity score;
+:Insert Alert row;
+:Bump triggerCount + lastTriggered;
+
+fork
+  :emitAlert via Socket.IO;
+fork again
+  if (SMTP configured & emailEnabled?) then (yes)
+    :Resolve recipients\n(alertEmail or admin email);
+    :Send breach email;
+    :Mark emailSent=true;
+  else (no)
+    :Skip email;
+  endif
+end fork
+
+|Analyst (Browser)|
+:Receive realtime new_alert;
+:View Dashboard / Alerts list;
+:Open Trail for token;
+:Export Incident Report (PDF);
+stop
+
+@enduml

@@ -1,0 +1,76 @@
+@startuml DecoyDNA_Sequence
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam ArrowColor black
+skinparam ParticipantBorderColor black
+skinparam SequenceLifeLineBorderColor black
+skinparam SequenceGroupBorderColor black
+title DecoyDNA - Sequence Diagram (Beacon Hit -> Alert / Suppress)
+
+actor "Attacker\nor Creator" as User
+participant "Browser /\nPDF Viewer" as Client
+participant "Express\nBeaconRouter" as API
+participant "IpMatcher" as IPM
+participant "GeoIPService\n(+cache)" as GEO
+participant "UAParser /\nSeverity" as UA
+database "PostgreSQL\n(Prisma)" as DB
+participant "Socket.IO\n(AlertEmitter)" as SOCK
+participant "EmailService\n(SMTP)" as MAIL
+actor "Analyst\nDashboard" as Dash
+
+User -> Client : Open honey file
+Client -> API : GET /beacon/:tokenId\n(headers, X-Forwarded-For)
+activate API
+
+API -> DB : findUnique HoneyToken\n+ include org
+DB --> API : token{creatorIps,\ncreatorIsMobile, org}
+
+API -> API : extractIP() + collect\n(peer, XFF, override, webrtc)
+
+alt IP is loopback
+  API --> Client : 200 (silent drop)
+  note right of API : audit only — no alert,\nno triggerCount bump
+else IP matches creatorIps AND device class equal
+  API --> Client : 200 (suppressed)
+else IP matches alertAllowlist
+  API --> Client : 200 (suppressed)
+else real attacker
+  API -> GEO : getGeoIP(ip)
+  alt cache hit
+    GEO --> API : cached result
+  else cache miss
+    GEO -> GEO : ip-api.com lookup
+    opt ip-api fails / rate-limited
+      GEO -> GEO : ipwho.is fallback
+    end
+    GEO --> API : geo + threatIntel
+  end
+  API -> UA : parseUserAgent + parseClientHints\n+ scoreSeverity()
+  UA --> API : {os, browser, riskLevel, score}
+
+  API -> DB : alert.create(...)
+  DB --> API : alert
+  API -> DB : honeyToken.update\n(triggerCount++, lastTriggered)
+  DB --> API : ok
+
+  API -> SOCK : emitAlert(orgId, payload)
+  SOCK --> Dash : new_alert (live)
+
+  par fire-and-forget
+    API -> MAIL : sendBreachAlertEmail(to[], ...)
+    MAIL -->> API : messageId
+    API -> DB : alert.update(emailSent=true)
+  end
+
+  API --> Client : 200 (1x1 GIF / JSON)
+end
+deactivate API
+
+Dash -> API : GET /api/alerts (auth)
+API -> DB : findMany alerts
+DB --> API : rows
+API --> Dash : alerts JSON
+
+@enduml
